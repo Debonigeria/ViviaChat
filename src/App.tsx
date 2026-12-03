@@ -26,7 +26,13 @@ import {
   Loader2,
   MapPin,
 } from 'lucide-react';
-import { requestBrowserGeolocation, saveUserCoarseLocation } from './lib/location';
+import {
+  getGeoPermissionState,
+  requestBrowserGeolocation,
+  saveUserCoarseLocation,
+  startDeviceGpsWatch,
+  stopDeviceGpsWatch,
+} from './lib/location';
 import { auth, db, BOOTSTRAPPED_ADMIN_EMAIL, handleFirestoreError, OperationType } from './lib/firebase';
 import { realtime } from './lib/realtime';
 import {
@@ -138,6 +144,7 @@ function VividAppInner() {
         setProfileChecked(false);
         setIsAdmin(false);
         setNeedsAdminVerification(false);
+        stopDeviceGpsWatch();
         realtime.disconnect();
       }
     });
@@ -163,6 +170,15 @@ function VividAppInner() {
         realtime.connect(uid, data.displayName);
         updateOnlinePresence(uid, 'online');
         ensureCreatorWallet(uid).catch(() => {});
+        if (data.coarseLat !== undefined && data.coarseLng !== undefined) {
+          getGeoPermissionState().then((state) => {
+            if (active && state === 'granted') {
+              startDeviceGpsWatch((updated) => {
+                saveUserCoarseLocation(uid, updated).catch(() => {});
+              });
+            }
+          });
+        }
       } else {
         setCurrentUser(null);
       }
@@ -696,6 +712,9 @@ function VividAppInner() {
                   setCurrentUser((prev) =>
                     prev ? { ...prev, coarseLat: coords.coarseLat, coarseLng: coords.coarseLng } : prev
                   );
+                  startDeviceGpsWatch((updated) => {
+                    saveUserCoarseLocation(currentUser.uid, updated).catch(() => {});
+                  });
                   await saveUserCoarseLocation(currentUser.uid, coords).catch(() => {});
                 } catch {
                   setLocationModalReason('nearby');
@@ -935,6 +954,11 @@ function VividAppInner() {
               }}
               onGoLiveTab={() => setActiveTab('live')}
               onRequireLocation={setLocationModalReason}
+              onLocationEnabled={(coords) => {
+                setCurrentUser((prev) =>
+                  prev ? { ...prev, coarseLat: coords.coarseLat, coarseLng: coords.coarseLng } : prev
+                );
+              }}
             />
           ) : activeTab === 'live' ? (
             <LiveStage

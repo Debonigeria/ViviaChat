@@ -13,7 +13,7 @@ import {
   Navigation,
   Loader2,
 } from 'lucide-react';
-import { requestBrowserGeolocation, saveUserCoarseLocation } from '../lib/location';
+import { requestBrowserGeolocation, saveUserCoarseLocation, startDeviceGpsWatch } from '../lib/location';
 import type { AudioRoom, LiveStream, PublicProfile } from '../types';
 
 const DISCOVERY_CATEGORIES = [
@@ -55,6 +55,7 @@ interface HomeAndDiscoverProps {
   onOpenAudioRoom: (room: AudioRoom) => void;
   onGoLiveTab: () => void;
   onRequireLocation: (reason: 'discover' | 'golive' | 'nearby') => void;
+  onLocationEnabled?: (coords: { coarseLat: number; coarseLng: number }) => void;
 }
 
 export function HomeAndDiscover({
@@ -71,6 +72,7 @@ export function HomeAndDiscover({
   onOpenAudioRoom,
   onGoLiveTab,
   onRequireLocation,
+  onLocationEnabled,
 }: HomeAndDiscoverProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [category, setCategory] = useState('All');
@@ -188,12 +190,17 @@ export function HomeAndDiscover({
 
   async function requestNearbyPermission(reason: 'discover' | 'nearby' = 'nearby') {
     setGeoBusy(true);
-    setGeoStatus('Requesting location permission...');
+    setGeoStatus('Activating device GPS...');
     try {
       const coords = await requestBrowserGeolocation();
       setGeoCoords({ lat: coords.coarseLat, lng: coords.coarseLng });
       setCategory('Nearby');
-      setGeoStatus('Location enabled. Showing creators closest to your region.');
+      setGeoStatus('Device GPS active. Showing creators closest to your region.');
+      startDeviceGpsWatch((updated) => {
+        setGeoCoords({ lat: updated.coarseLat, lng: updated.coarseLng });
+        saveUserCoarseLocation(currentUser.uid, updated).catch(() => {});
+      });
+      onLocationEnabled?.(coords);
       await saveUserCoarseLocation(currentUser.uid, coords).catch(() => {});
     } catch {
       setGeoStatus('');

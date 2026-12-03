@@ -1,6 +1,13 @@
-import React, { useState } from 'react';
-import { MapPin, Navigation, X, Loader2, AlertCircle } from 'lucide-react';
-import { requestBrowserGeolocation, saveUserCoarseLocation } from '../lib/location';
+import React, { useState, useEffect, useCallback } from 'react';
+import { MapPin, Navigation, X, Loader2, AlertCircle, ExternalLink, ShieldAlert } from 'lucide-react';
+import {
+  GeolocationAccessError,
+  getGeoPermissionState,
+  isEmbeddedIframe,
+  requestBrowserGeolocation,
+  saveUserCoarseLocation,
+  startDeviceGpsWatch,
+} from '../lib/location';
 
 interface LocationModalProps {
   uid: string;
@@ -21,6 +28,7 @@ export function LocationModal({
 }: LocationModalProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [errorReason, setErrorReason] = useState<string>('');
   const [activated, setActivated] = useState(isActive);
 
   const heading =
@@ -37,20 +45,70 @@ export function LocationModal({
       ? 'Device GPS location must be enabled to find people nearby and browse the live directory.'
       : 'Allow device GPS location access to discover members closest to you and go live.';
 
-  async function handleGpsEnable() {
+  const activateGps = useCallback(async () => {
     setBusy(true);
     setError('');
+    setErrorReason('');
     try {
       const coords = await requestBrowserGeolocation();
+      // Start active hardware GPS watch so the phone's GPS icon stays activated
+      startDeviceGpsWatch((updated) => {
+        saveUserCoarseLocation(uid, updated).catch(() => {});
+      });
       await saveUserCoarseLocation(uid, coords);
       setActivated(true);
       onSuccess(coords);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to detect device GPS location.');
+      if (err instanceof GeolocationAccessError) {
+        setError(err.message);
+        setErrorReason(err.reason);
+      } else {
+        setError(err instanceof Error ? err.message : 'Unable to detect device GPS location.');
+      }
     } finally {
       setBusy(false);
     }
-  }
+  }, [uid, onSuccess]);
+
+  // Auto-detect if user changes browser site Location permission from Blocked -> Allow
+  useEffect(() => {
+    let cancelled = false;
+    let permStatus: PermissionStatus | null = null;
+
+    const tryAutoActivateIfGranted = async () => {
+      if (cancelled || busy || activated) return;
+      const state = await getGeoPermissionState();
+      if (!cancelled && state === 'granted') {
+        activateGps();
+      }
+    };
+
+    if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: 'geolocation' })
+        .then((status) => {
+          if (cancelled) return;
+          permStatus = status;
+          status.onchange = () => {
+            if (!cancelled && status.state === 'granted') {
+              activateGps();
+            }
+          };
+        })
+        .catch(() => {});
+    }
+
+    window.addEventListener('focus', tryAutoActivateIfGranted);
+    document.addEventListener('visibilitychange', tryAutoActivateIfGranted);
+    return () => {
+      cancelled = true;
+      if (permStatus) permStatus.onchange = null;
+      window.removeEventListener('focus', tryAutoActivateIfGranted);
+      document.removeEventListener('visibilitychange', tryAutoActivateIfGranted);
+    };
+  }, [activateGps, busy, activated]);
+
+  const inIframe = isEmbeddedIframe();
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
@@ -88,17 +146,28 @@ export function LocationModal({
         <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">{subtitle}</p>
 
         {error && (
-          <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{error}</span>
+          <div className="mt-3 space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+            <div className="flex items-start gap-2">
+              {errorReason === 'site_denied' ? (
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+              ) : (
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              )}
+              <span>{error}</span>
+            </div>
+            {errorReason === 'site_denied' && (
+              <p className="pl-6 text-[11px] opacity-90">
+                Once you switch Location to <strong>Allow</strong> in the shield icon menu, this app will activate GPS automatically.
+              </p>
+            )}
           </div>
         )}
 
-        <div className="mt-5">
+        <div className="mt-5 space-y-2.5">
           <button
             type="button"
             disabled={busy}
-            onClick={handleGpsEnable}
+            onClick={activateGps}
             className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold text-white disabled:opacity-60 transition-colors ${
               activated ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'
             }`}
@@ -106,12 +175,24 @@ export function LocationModal({
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Navigation className="h-4 w-4" />}
             <span>
               {busy
-                ? 'Reading Device GPS...'
+                ? 'Activating Device GPS...'
                 : activated
-                ? 'Refresh Device GPS Location'
+                ? 'Device GPS Active (Tap to Refresh)'
                 : 'Allow Device GPS Location'}
             </span>
           </button>
+
+          {inIframe && errorReason === 'iframe_blocked' && (
+            <a
+              href={typeof window !== 'undefined' ? window.location.href : '#'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >
+              <ExternalLink className="h-4 w-4" />
+              <span>Open Full Page to Allow GPS</span>
+            </a>
+          )}
         </div>
       </div>
     </div>
