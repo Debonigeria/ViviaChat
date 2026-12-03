@@ -168,6 +168,13 @@ export function LocationModal({
                 Once you switch Location to <strong>Allow</strong> in the shield icon menu, this app will activate GPS automatically.
               </p>
             )}
+            {(errorReason === 'timeout' || errorReason === 'unavailable' || errorReason === 'os_or_permission_denied') && (
+              <ul className="list-disc space-y-1 pl-9 text-[11px] opacity-90">
+                <li>Turn ON your phone&apos;s <strong>Location / GPS</strong> toggle in Quick Settings.</li>
+                <li>In Android <strong>Settings → Apps → Opera → Permissions</strong>, allow <strong>Location</strong>.</li>
+                <li>If using Opera&apos;s built-in VPN, turn it off temporarily so GPS can lock.</li>
+              </ul>
+            )}
           </div>
         )}
 

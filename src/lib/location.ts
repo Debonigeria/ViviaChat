@@ -100,7 +100,7 @@ async function buildDeniedError(): Promise<GeolocationAccessError> {
     );
   }
   return new GeolocationAccessError(
-    'Unable to access device GPS. Turn on your phone Location/GPS toggle in Quick Settings, ensure your browser app has Location permission in phone Settings, then tap Allow Device GPS Location.',
+    'Unable to access device GPS. Turn on your phone Location/GPS toggle in Quick Settings, ensure Opera/browser has Location permission in phone Settings, then tap Allow Device GPS Location.',
     'os_or_permission_denied'
   );
 }
@@ -114,14 +114,14 @@ export async function requestBrowserGeolocation(): Promise<GeoResult> {
   }
 
   try {
-    // Call synchronously on user gesture with a strict hard timeout so it never hangs indefinitely
+    // Primary: fast Fused/Device location (works indoors & outdoors without hanging for satellite cold start)
     const pos = await getPositionWithHardTimeout(
       {
-        enableHighAccuracy: true,
-        timeout: 5500,
-        maximumAge: 0,
+        enableHighAccuracy: false,
+        timeout: 12000,
+        maximumAge: 300000,
       },
-      6000
+      13000
     );
     return {
       coarseLat: roundCoarse(pos.coords.latitude),
@@ -131,14 +131,14 @@ export async function requestBrowserGeolocation(): Promise<GeoResult> {
     const geoErr = err as { code?: number } | undefined;
     if (geoErr && (geoErr.code === 2 || geoErr.code === 3)) {
       try {
-        // Quick fallback to standard Fused/Wi-Fi device location if GPS hardware lock takes too long indoors
+        // Fallback: direct high-accuracy GPS hardware fix (needed if device is in GPS-only mode)
         const fallbackPos = await getPositionWithHardTimeout(
           {
-            enableHighAccuracy: false,
-            timeout: 4500,
-            maximumAge: 60000,
+            enableHighAccuracy: true,
+            timeout: 12000,
+            maximumAge: 300000,
           },
-          5000
+          13000
         );
         return {
           coarseLat: roundCoarse(fallbackPos.coords.latitude),
@@ -151,12 +151,12 @@ export async function requestBrowserGeolocation(): Promise<GeoResult> {
         }
         if (retryGeoErr?.code === 2) {
           throw new GeolocationAccessError(
-            'Your phone could not detect a GPS location. Swipe down Quick Settings and turn ON your phone Location/GPS toggle, then tap Allow Device GPS Location.',
+            'Your phone did not return a GPS fix. Ensure Quick Settings Location is ON and your browser app has Location permission in Android Settings.',
             'unavailable'
           );
         }
         throw new GeolocationAccessError(
-          'Device GPS timed out. Make sure your phone Location/GPS switch is turned ON in Quick Settings (and allowed for Opera in Android Settings), then try again.',
+          'Device GPS timed out. Check that phone Location is ON, Opera app Location permission is Allowed in Android Settings, and Opera VPN is off.',
           'timeout'
         );
       }
@@ -193,7 +193,7 @@ export function startDeviceGpsWatch(onCoords: (coords: GeoResult) => void): void
     },
     {
       enableHighAccuracy: true,
-      maximumAge: 10000,
+      maximumAge: 15000,
       timeout: 20000,
     }
   );
