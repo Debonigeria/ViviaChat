@@ -1,0 +1,417 @@
+{
+  "entities": {
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public social discovery profile for VIVID users (PII isolated in private subcollection).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "username": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\.]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "avatarUrl": { "type": "string", "maxLength": 2048 },
+        "coverUrl": { "type": "string", "maxLength": 2048 },
+        "bio": { "type": "string", "maxLength": 500 },
+        "gender": { "type": "string", "enum": ["Woman", "Man", "Non-binary", "Prefer not to say"] },
+        "age": { "type": "number" },
+        "country": { "type": "string", "maxLength": 64 },
+        "city": { "type": "string", "maxLength": 64 },
+        "coarseLat": { "type": "number" },
+        "coarseLng": { "type": "number" },
+        "interests": { "type": "array" },
+        "onlineStatus": { "type": "string", "enum": ["online", "away", "offline"] },
+        "isVerified": { "type": "boolean" },
+        "isSuspended": { "type": "boolean" },
+        "isVip": { "type": "boolean" },
+        "isPromoted": { "type": "boolean" },
+        "callRatePerMin": { "type": "number" },
+        "followersCount": { "type": "number" },
+        "followingCount": { "type": "number" },
+        "giftsReceivedCount": { "type": "number" },
+        "referralCode": { "type": "string", "maxLength": 24 },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "displayName", "age", "country", "onlineStatus", "isVerified", "isSuspended", "isVip", "followersCount", "followingCount", "giftsReceivedCount", "referralCode", "createdAt", "updatedAt"]
+    },
+    "PrivateUserInfo": {
+      "title": "PrivateUserInfo",
+      "description": "PII and wallet balances strictly isolated per user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 254 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "phoneVerified": { "type": "boolean" },
+        "emailVerified": { "type": "boolean" },
+        "coinBalance": { "type": "number" },
+        "creatorDiamonds": { "type": "number" },
+        "creatorEarningsNgn": { "type": "number" },
+        "referralEarningsCoins": { "type": "number" },
+        "referredByCode": { "type": "string", "maxLength": 24 },
+        "referralCount": { "type": "number" },
+        "bankName": { "type": "string", "maxLength": 100 },
+        "bankAccountNumber": { "type": "string", "maxLength": 20 },
+        "bankAccountName": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "coinBalance", "creatorDiamonds", "creatorEarningsNgn", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Role-based access control entry for platform administrators.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 254 },
+        "role": { "type": "string", "enum": ["super_admin", "finance_admin", "moderator", "support_agent"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Configurable monetization, commission, withdrawal, and referral rates.",
+      "type": "object",
+      "properties": {
+        "platformCommissionPct": { "type": "number" },
+        "diamondToNgnRate": { "type": "number" },
+        "minWithdrawalNgn": { "type": "number" },
+        "referralBonusCoins": { "type": "number" },
+        "referralCommissionPct": { "type": "number" },
+        "vipMonthlyPriceNgn": { "type": "number" },
+        "vipMonthlyCoins": { "type": "number" },
+        "boostPriceCoins": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["platformCommissionPct", "diamondToNgnRate", "minWithdrawalNgn", "referralBonusCoins", "referralCommissionPct", "vipMonthlyPriceNgn", "updatedAt"]
+    },
+    "GiftItem": {
+      "title": "GiftItem",
+      "description": "Virtual gift item in the VIVID gift shop.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "enum": ["roses", "hearts", "diamonds", "cars", "flowers", "luxury", "animated"] },
+        "coinValue": { "type": "number" },
+        "animationType": { "type": "string", "enum": ["pulse", "float", "burst", "fireworks"] },
+        "iconKey": { "type": "string", "maxLength": 64 },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "coinValue", "animationType", "iconKey", "isActive", "updatedAt"]
+    },
+    "CoinPackage": {
+      "title": "CoinPackage",
+      "description": "Purchasable coin pack.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 64 },
+        "coins": { "type": "number" },
+        "bonusCoins": { "type": "number" },
+        "priceNgn": { "type": "number" },
+        "priceUsd": { "type": "number" },
+        "isPopular": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "coins", "bonusCoins", "priceNgn", "priceUsd", "isActive", "updatedAt"]
+    },
+    "Follow": {
+      "title": "Follow",
+      "description": "User follow relationship.",
+      "type": "object",
+      "properties": {
+        "followerId": { "type": "string", "maxLength": 128 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["followerId", "targetId", "createdAt"]
+    },
+    "Block": {
+      "title": "Block",
+      "description": "User safety block record.",
+      "type": "object",
+      "properties": {
+        "blockerId": { "type": "string", "maxLength": 128 },
+        "blockedId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockerId", "blockedId", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Safety report submitted for moderation.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "maxLength": 128 },
+        "targetUserId": { "type": "string", "maxLength": 128 },
+        "targetType": { "type": "string", "enum": ["user", "stream", "room", "message"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "investigating", "resolved", "dismissed"] },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "targetUserId", "targetType", "targetId", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Private 1-to-1 chat thread metadata.",
+      "type": "object",
+      "properties": {
+        "participantIds": { "type": "array" },
+        "lastMessageText": { "type": "string", "maxLength": 500 },
+        "lastMessageType": { "type": "string", "enum": ["text", "voice", "image", "video", "sticker", "call_log"] },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantIds", "lastMessageText", "lastMessageType", "lastMessageAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message inside a private conversation.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["text", "voice", "image", "video", "sticker", "call_log"] },
+        "content": { "type": "string", "maxLength": 2000 },
+        "mediaUrl": { "type": "string", "maxLength": 2048 },
+        "durationSec": { "type": "number" },
+        "status": { "type": "string", "enum": ["sent", "delivered", "read"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "type", "content", "status", "createdAt"]
+    },
+    "LiveStream": {
+      "title": "LiveStream",
+      "description": "Live video broadcast room.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string", "maxLength": 128 },
+        "hostName": { "type": "string", "maxLength": 64 },
+        "hostAvatar": { "type": "string", "maxLength": 2048 },
+        "title": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 48 },
+        "coverUrl": { "type": "string", "maxLength": 2048 },
+        "status": { "type": "string", "enum": ["live", "ended"] },
+        "viewerCount": { "type": "number" },
+        "likeCount": { "type": "number" },
+        "giftCoinsTotal": { "type": "number" },
+        "coHostIds": { "type": "array" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostId", "hostName", "title", "category", "status", "viewerCount", "likeCount", "giftCoinsTotal", "coHostIds", "startedAt", "updatedAt"]
+    },
+    "StreamComment": {
+      "title": "StreamComment",
+      "description": "Real-time comment in a live broadcast.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 64 },
+        "text": { "type": "string", "maxLength": 300 },
+        "isGiftEvent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "text", "createdAt"]
+    },
+    "AudioRoom": {
+      "title": "AudioRoom",
+      "description": "Multi-seat live audio chat room.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string", "maxLength": 128 },
+        "hostName": { "type": "string", "maxLength": 64 },
+        "hostAvatar": { "type": "string", "maxLength": 2048 },
+        "title": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 400 },
+        "topic": { "type": "string", "maxLength": 48 },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "passcode": { "type": "string", "maxLength": 16 },
+        "status": { "type": "string", "enum": ["live", "ended"] },
+        "moderatorIds": { "type": "array" },
+        "speakerIds": { "type": "array" },
+        "listenerCount": { "type": "number" },
+        "giftCoinsTotal": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostId", "hostName", "title", "description", "topic", "visibility", "status", "moderatorIds", "speakerIds", "listenerCount", "giftCoinsTotal", "createdAt", "updatedAt"]
+    },
+    "CallRecord": {
+      "title": "CallRecord",
+      "description": "One-to-one video/voice call session record.",
+      "type": "object",
+      "properties": {
+        "callerId": { "type": "string", "maxLength": 128 },
+        "calleeId": { "type": "string", "maxLength": 128 },
+        "callerName": { "type": "string", "maxLength": 64 },
+        "calleeName": { "type": "string", "maxLength": 64 },
+        "callType": { "type": "string", "enum": ["video", "voice"] },
+        "status": { "type": "string", "enum": ["ringing", "active", "ended", "rejected", "missed"] },
+        "ratePerMinCoins": { "type": "number" },
+        "durationSec": { "type": "number" },
+        "coinsCharged": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["callerId", "calleeId", "callerName", "calleeName", "callType", "status", "ratePerMinCoins", "durationSec", "coinsCharged", "createdAt", "updatedAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Immutable financial ledger record for coins, gifts, calls, and referrals.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["coin_purchase", "gift_sent", "gift_received", "call_charge", "call_earning", "referral_bonus", "vip_subscription", "profile_boost"] },
+        "amountCoins": { "type": "number" },
+        "amountNgn": { "type": "number" },
+        "gateway": { "type": "string", "enum": ["paystack", "flutterwave", "internal"] },
+        "gatewayRef": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["completed", "pending", "failed"] },
+        "counterpartyId": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "amountCoins", "amountNgn", "gateway", "status", "description", "createdAt"]
+    },
+    "WithdrawalRequest": {
+      "title": "WithdrawalRequest",
+      "description": "Creator payout request requiring admin approval.",
+      "type": "object",
+      "properties": {
+        "creatorId": { "type": "string", "maxLength": 128 },
+        "creatorName": { "type": "string", "maxLength": 64 },
+        "amountDiamonds": { "type": "number" },
+        "amountNgn": { "type": "number" },
+        "bankName": { "type": "string", "maxLength": 100 },
+        "accountNumber": { "type": "string", "maxLength": 20 },
+        "accountName": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "paid"] },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["creatorId", "creatorName", "amountDiamonds", "amountNgn", "bankName", "accountNumber", "accountName", "status", "createdAt", "updatedAt"]
+    },
+    "ReferralRecord": {
+      "title": "ReferralRecord",
+      "description": "Tracked user referral signup and reward status.",
+      "type": "object",
+      "properties": {
+        "referrerId": { "type": "string", "maxLength": 128 },
+        "referredUserId": { "type": "string", "maxLength": 128 },
+        "referredName": { "type": "string", "maxLength": 64 },
+        "codeUsed": { "type": "string", "maxLength": 24 },
+        "rewardCoins": { "type": "number" },
+        "status": { "type": "string", "enum": ["qualified", "paid"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["referrerId", "referredUserId", "referredName", "codeUsed", "rewardCoins", "status", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "User activity and transaction notification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["follower", "message", "call", "live", "gift", "referral", "wallet", "withdrawal"] },
+        "title": { "type": "string", "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 300 },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 64 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "title", "body", "isRead", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public social discovery profiles."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateUserInfo" },
+      "description": "Owner-only PII, bank details, and wallet balances."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "RBAC admin roles."
+    },
+    "/platform_settings/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformSettings" },
+      "description": "Global pricing, commission, and withdrawal rules."
+    },
+    "/gifts_catalog/{giftId}": {
+      "schema": { "$ref": "#/entities/GiftItem" },
+      "description": "Virtual gift catalog."
+    },
+    "/coin_packages/{packageId}": {
+      "schema": { "$ref": "#/entities/CoinPackage" },
+      "description": "Coin purchase packages."
+    },
+    "/follows/{followId}": {
+      "schema": { "$ref": "#/entities/Follow" },
+      "description": "Follow relationships."
+    },
+    "/blocks/{blockId}": {
+      "schema": { "$ref": "#/entities/Block" },
+      "description": "User block records."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Safety reports for admin moderation."
+    },
+    "/conversations/{convId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Private 1-to-1 chat threads."
+    },
+    "/conversations/{convId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages inside a private chat."
+    },
+    "/live_streams/{streamId}": {
+      "schema": { "$ref": "#/entities/LiveStream" },
+      "description": "Live video broadcast rooms."
+    },
+    "/live_streams/{streamId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/StreamComment" },
+      "description": "Live stream comments."
+    },
+    "/audio_rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/AudioRoom" },
+      "description": "Live multi-seat audio rooms."
+    },
+    "/audio_rooms/{roomId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/StreamComment" },
+      "description": "Audio room chat messages."
+    },
+    "/calls/{callId}": {
+      "schema": { "$ref": "#/entities/CallRecord" },
+      "description": "1-to-1 video and voice call history."
+    },
+    "/wallet_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "User and creator wallet transaction ledger."
+    },
+    "/withdrawals/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/WithdrawalRequest" },
+      "description": "Creator withdrawal requests."
+    },
+    "/referrals/{referralId}": {
+      "schema": { "$ref": "#/entities/ReferralRecord" },
+      "description": "Referral tracking records."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "User notifications."
+    }
+  }
+}

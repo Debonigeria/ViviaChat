@@ -1,0 +1,832 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // GLOBAL HARDENED PRIMITIVES
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'dabocity@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedAdmin()
+        || (
+          isSignedIn()
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'super_admin'
+        );
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(arr, maxItems) {
+      return arr is list
+        && arr.size() <= maxItems
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 64));
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS
+    // =========================================================================
+    function isValidPublicProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'displayName', 'age', 'country',
+          'onlineStatus', 'isVerified', 'isSuspended', 'isVip',
+          'followersCount', 'followingCount', 'giftsReceivedCount',
+          'referralCode', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'displayName', 'avatarUrl', 'coverUrl', 'bio',
+          'gender', 'age', 'country', 'city', 'coarseLat', 'coarseLng',
+          'interests', 'onlineStatus', 'isVerified', 'isSuspended', 'isVip',
+          'isPromoted', 'callRatePerMin', 'followersCount', 'followingCount',
+          'giftsReceivedCount', 'referralCode', 'lastSeenAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isValidString(data.username, 2, 32)
+        && data.username.matches('^[a-zA-Z0-9_\\.]+$')
+        && isValidString(data.displayName, 1, 64)
+        && (!('avatarUrl' in data) || isValidString(data.avatarUrl, 0, 2048))
+        && (!('coverUrl' in data) || isValidString(data.coverUrl, 0, 2048))
+        && (!('bio' in data) || isValidString(data.bio, 0, 500))
+        && (!('gender' in data) || data.gender in ['Woman', 'Man', 'Non-binary', 'Prefer not to say'])
+        && data.age is number && data.age >= 18 && data.age <= 120
+        && isValidString(data.country, 2, 64)
+        && (!('city' in data) || isValidString(data.city, 0, 64))
+        && (!('coarseLat' in data) || (data.coarseLat is number && data.coarseLat >= -90 && data.coarseLat <= 90))
+        && (!('coarseLng' in data) || (data.coarseLng is number && data.coarseLng <= 180 && data.coarseLng >= -180))
+        && (!('interests' in data) || isValidStringList(data.interests, 10))
+        && data.onlineStatus in ['online', 'away', 'offline']
+        && data.isVerified is bool
+        && data.isSuspended is bool
+        && data.isVip is bool
+        && (!('isPromoted' in data) || data.isPromoted is bool)
+        && (!('callRatePerMin' in data) || (data.callRatePerMin is number && data.callRatePerMin >= 0 && data.callRatePerMin <= 500))
+        && data.followersCount is number && data.followersCount >= 0
+        && data.followingCount is number && data.followingCount >= 0
+        && data.giftsReceivedCount is number && data.giftsReceivedCount >= 0
+        && isValidString(data.referralCode, 4, 24)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'coinBalance', 'creatorDiamonds', 'creatorEarningsNgn', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'phone', 'phoneVerified', 'emailVerified',
+          'coinBalance', 'creatorDiamonds', 'creatorEarningsNgn',
+          'referralEarningsCoins', 'referredByCode', 'referralCount',
+          'bankName', 'bankAccountNumber', 'bankAccountName',
+          'lastReceiptSig', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && (!('email' in data) || isValidString(data.email, 0, 254))
+        && (!('phone' in data) || isValidString(data.phone, 0, 32))
+        && (!('phoneVerified' in data) || data.phoneVerified is bool)
+        && (!('emailVerified' in data) || data.emailVerified is bool)
+        && data.coinBalance is number && data.coinBalance >= 0
+        && data.creatorDiamonds is number && data.creatorDiamonds >= 0
+        && data.creatorEarningsNgn is number && data.creatorEarningsNgn >= 0
+        && (!('referralEarningsCoins' in data) || (data.referralEarningsCoins is number && data.referralEarningsCoins >= 0))
+        && (!('referredByCode' in data) || isValidString(data.referredByCode, 0, 24))
+        && (!('referralCount' in data) || (data.referralCount is number && data.referralCount >= 0))
+        && (!('bankName' in data) || isValidString(data.bankName, 0, 100))
+        && (!('bankAccountNumber' in data) || isValidString(data.bankAccountNumber, 0, 20))
+        && (!('bankAccountName' in data) || isValidString(data.bankAccountName, 0, 100))
+        && (!('lastReceiptSig' in data) || isValidString(data.lastReceiptSig, 0, 128))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCreatorWallet(data) {
+      return data.keys().hasAll(['creatorId', 'diamondsBalance', 'earningsNgn', 'totalGiftsReceived', 'updatedAt'])
+        && data.keys().hasOnly(['creatorId', 'diamondsBalance', 'earningsNgn', 'totalGiftsReceived', 'lastGiftEventId', 'updatedAt'])
+        && isValidId(data.creatorId)
+        && data.diamondsBalance is number && data.diamondsBalance >= 0
+        && data.earningsNgn is number && data.earningsNgn >= 0
+        && data.totalGiftsReceived is number && data.totalGiftsReceived >= 0
+        && (!('lastGiftEventId' in data) || isValidId(data.lastGiftEventId))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRole(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'createdAt'])
+        && isValidId(data.uid)
+        && isValidString(data.email, 3, 254)
+        && data.role in ['super_admin', 'finance_admin', 'moderator', 'support_agent']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPlatformSettings(data) {
+      return data.keys().hasAll([
+          'platformCommissionPct', 'diamondToNgnRate', 'minWithdrawalNgn',
+          'referralBonusCoins', 'referralCommissionPct', 'vipMonthlyPriceNgn', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'platformCommissionPct', 'diamondToNgnRate', 'minWithdrawalNgn',
+          'referralBonusCoins', 'referralCommissionPct', 'vipMonthlyPriceNgn',
+          'vipMonthlyCoins', 'boostPriceCoins', 'updatedBy', 'updatedAt'
+        ])
+        && data.platformCommissionPct is number && data.platformCommissionPct >= 0 && data.platformCommissionPct <= 80
+        && data.diamondToNgnRate is number && data.diamondToNgnRate >= 1 && data.diamondToNgnRate <= 10000
+        && data.minWithdrawalNgn is number && data.minWithdrawalNgn >= 500
+        && data.referralBonusCoins is number && data.referralBonusCoins >= 0 && data.referralBonusCoins <= 5000
+        && data.referralCommissionPct is number && data.referralCommissionPct >= 0 && data.referralCommissionPct <= 50
+        && data.vipMonthlyPriceNgn is number && data.vipMonthlyPriceNgn >= 100
+        && (!('vipMonthlyCoins' in data) || (data.vipMonthlyCoins is number && data.vipMonthlyCoins >= 0))
+        && (!('boostPriceCoins' in data) || (data.boostPriceCoins is number && data.boostPriceCoins >= 0))
+        && (!('updatedBy' in data) || isValidString(data.updatedBy, 1, 128))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGiftItem(data) {
+      return data.keys().hasAll(['id', 'name', 'category', 'coinValue', 'animationType', 'iconKey', 'isActive', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'category', 'coinValue', 'animationType', 'iconKey', 'isActive', 'sortOrder', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidString(data.name, 1, 64)
+        && data.category in ['roses', 'hearts', 'diamonds', 'cars', 'flowers', 'luxury', 'animated']
+        && data.coinValue is number && data.coinValue >= 1 && data.coinValue <= 1000000
+        && data.animationType in ['pulse', 'float', 'burst', 'fireworks']
+        && isValidString(data.iconKey, 1, 64)
+        && data.isActive is bool
+        && (!('sortOrder' in data) || data.sortOrder is number)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoinPackage(data) {
+      return data.keys().hasAll(['id', 'title', 'coins', 'bonusCoins', 'priceNgn', 'priceUsd', 'isActive', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'coins', 'bonusCoins', 'priceNgn', 'priceUsd', 'isPopular', 'isActive', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidString(data.title, 1, 64)
+        && data.coins is number && data.coins >= 10
+        && data.bonusCoins is number && data.bonusCoins >= 0
+        && data.priceNgn is number && data.priceNgn >= 100
+        && data.priceUsd is number && data.priceUsd >= 1
+        && (!('isPopular' in data) || data.isPopular is bool)
+        && data.isActive is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFollow(data) {
+      return data.keys().hasAll(['followerId', 'targetId', 'createdAt'])
+        && data.keys().hasOnly(['followerId', 'targetId', 'createdAt'])
+        && isValidId(data.followerId)
+        && isValidId(data.targetId)
+        && data.followerId != data.targetId
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBlock(data) {
+      return data.keys().hasAll(['blockerId', 'blockedId', 'createdAt'])
+        && data.keys().hasOnly(['blockerId', 'blockedId', 'createdAt'])
+        && isValidId(data.blockerId)
+        && isValidId(data.blockedId)
+        && data.blockerId != data.blockedId
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['reporterId', 'targetUserId', 'targetType', 'targetId', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['reporterId', 'targetUserId', 'targetType', 'targetId', 'reason', 'details', 'status', 'adminNote', 'createdAt', 'updatedAt'])
+        && isValidId(data.reporterId)
+        && isValidId(data.targetUserId)
+        && data.targetType in ['user', 'stream', 'room', 'message']
+        && isValidId(data.targetId)
+        && isValidString(data.reason, 2, 128)
+        && (!('details' in data) || isValidString(data.details, 0, 1000))
+        && data.status in ['open', 'investigating', 'resolved', 'dismissed']
+        && (!('adminNote' in data) || isValidString(data.adminNote, 0, 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['participantIds', 'lastMessageText', 'lastMessageType', 'lastMessageAt', 'updatedAt'])
+        && data.keys().hasOnly(['participantIds', 'lastMessageText', 'lastMessageType', 'lastMessageAt', 'unreadFor', 'updatedAt'])
+        && data.participantIds is list
+        && data.participantIds.size() == 2
+        && data.participantIds[0] is string && data.participantIds[1] is string
+        && isValidString(data.lastMessageText, 0, 500)
+        && data.lastMessageType in ['text', 'voice', 'image', 'video', 'sticker', 'call_log']
+        && (!('unreadFor' in data) || isValidString(data.unreadFor, 0, 128))
+        && data.lastMessageAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['senderId', 'type', 'content', 'status', 'createdAt'])
+        && data.keys().hasOnly(['senderId', 'type', 'content', 'mediaUrl', 'durationSec', 'status', 'createdAt'])
+        && isValidId(data.senderId)
+        && data.type in ['text', 'voice', 'image', 'video', 'sticker', 'call_log']
+        && isValidString(data.content, 0, 2000)
+        && (!('mediaUrl' in data) || isValidString(data.mediaUrl, 0, 2048))
+        && (!('durationSec' in data) || (data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 600))
+        && data.status in ['sent', 'delivered', 'read']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLiveStream(data) {
+      return data.keys().hasAll(['hostId', 'hostName', 'title', 'category', 'status', 'viewerCount', 'likeCount', 'giftCoinsTotal', 'coHostIds', 'startedAt', 'updatedAt'])
+        && data.keys().hasOnly(['hostId', 'hostName', 'hostAvatar', 'title', 'category', 'coverUrl', 'status', 'viewerCount', 'likeCount', 'giftCoinsTotal', 'coHostIds', 'invitedGuestIds', 'startedAt', 'endedAt', 'updatedAt'])
+        && isValidId(data.hostId)
+        && isValidString(data.hostName, 1, 64)
+        && (!('hostAvatar' in data) || isValidString(data.hostAvatar, 0, 2048))
+        && isValidString(data.title, 2, 120)
+        && isValidString(data.category, 2, 48)
+        && (!('coverUrl' in data) || isValidString(data.coverUrl, 0, 2048))
+        && data.status in ['live', 'ended']
+        && data.viewerCount is number && data.viewerCount >= 0
+        && data.likeCount is number && data.likeCount >= 0
+        && data.giftCoinsTotal is number && data.giftCoinsTotal >= 0
+        && isValidStringList(data.coHostIds, 4)
+        && (!('invitedGuestIds' in data) || isValidStringList(data.invitedGuestIds, 8))
+        && data.startedAt is timestamp
+        && (!('endedAt' in data) || data.endedAt is timestamp)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoomComment(data) {
+      return data.keys().hasAll(['userId', 'userName', 'text', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'userName', 'text', 'isGiftEvent', 'createdAt'])
+        && isValidId(data.userId)
+        && isValidString(data.userName, 1, 64)
+        && isValidString(data.text, 1, 300)
+        && (!('isGiftEvent' in data) || data.isGiftEvent is bool)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAudioRoom(data) {
+      return data.keys().hasAll(['hostId', 'hostName', 'title', 'description', 'topic', 'visibility', 'status', 'moderatorIds', 'speakerIds', 'listenerCount', 'giftCoinsTotal', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['hostId', 'hostName', 'hostAvatar', 'title', 'description', 'topic', 'visibility', 'passcode', 'status', 'moderatorIds', 'speakerIds', 'listenerCount', 'giftCoinsTotal', 'createdAt', 'updatedAt'])
+        && isValidId(data.hostId)
+        && isValidString(data.hostName, 1, 64)
+        && (!('hostAvatar' in data) || isValidString(data.hostAvatar, 0, 2048))
+        && isValidString(data.title, 2, 120)
+        && isValidString(data.description, 0, 400)
+        && isValidString(data.topic, 2, 48)
+        && data.visibility in ['public', 'private']
+        && (!('passcode' in data) || isValidString(data.passcode, 0, 16))
+        && data.status in ['live', 'ended']
+        && isValidStringList(data.moderatorIds, 10)
+        && isValidStringList(data.speakerIds, 8)
+        && data.listenerCount is number && data.listenerCount >= 0
+        && data.giftCoinsTotal is number && data.giftCoinsTotal >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCallRecord(data) {
+      return data.keys().hasAll(['callerId', 'calleeId', 'callerName', 'calleeName', 'callType', 'status', 'ratePerMinCoins', 'durationSec', 'coinsCharged', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['callerId', 'calleeId', 'callerName', 'calleeName', 'callType', 'status', 'ratePerMinCoins', 'durationSec', 'coinsCharged', 'createdAt', 'updatedAt'])
+        && isValidId(data.callerId)
+        && isValidId(data.calleeId)
+        && isValidString(data.callerName, 1, 64)
+        && isValidString(data.calleeName, 1, 64)
+        && data.callType in ['video', 'voice']
+        && data.status in ['ringing', 'active', 'ended', 'rejected', 'missed']
+        && data.ratePerMinCoins is number && data.ratePerMinCoins >= 0 && data.ratePerMinCoins <= 500
+        && data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 86400
+        && data.coinsCharged is number && data.coinsCharged >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGiftEvent(data) {
+      return data.keys().hasAll(['senderId', 'senderName', 'recipientId', 'giftId', 'giftName', 'coinValue', 'diamondsCredited', 'contextType', 'contextId', 'createdAt'])
+        && data.keys().hasOnly(['senderId', 'senderName', 'recipientId', 'giftId', 'giftName', 'coinValue', 'diamondsCredited', 'contextType', 'contextId', 'receiptSig', 'createdAt'])
+        && isValidId(data.senderId)
+        && isValidString(data.senderName, 1, 64)
+        && isValidId(data.recipientId)
+        && data.senderId != data.recipientId
+        && isValidId(data.giftId)
+        && isValidString(data.giftName, 1, 64)
+        && data.coinValue is number && data.coinValue >= 1 && data.coinValue <= 1000000
+        && data.diamondsCredited is number && data.diamondsCredited >= 1 && data.diamondsCredited <= 1000000
+        && data.contextType in ['stream', 'audio_room', 'profile', 'chat']
+        && isValidId(data.contextId)
+        && (!('receiptSig' in data) || isValidString(data.receiptSig, 0, 128))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWalletTransaction(data) {
+      return data.keys().hasAll(['userId', 'type', 'amountCoins', 'amountNgn', 'gateway', 'status', 'description', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'type', 'amountCoins', 'amountNgn', 'gateway', 'gatewayRef', 'status', 'counterpartyId', 'description', 'createdAt'])
+        && isValidId(data.userId)
+        && data.type in ['coin_purchase', 'gift_sent', 'gift_received', 'call_charge', 'call_earning', 'referral_bonus', 'vip_subscription', 'profile_boost']
+        && data.amountCoins is number
+        && data.amountNgn is number && data.amountNgn >= 0
+        && data.gateway in ['paystack', 'flutterwave', 'internal']
+        && (!('gatewayRef' in data) || isValidString(data.gatewayRef, 0, 128))
+        && data.status in ['completed', 'pending', 'failed']
+        && (!('counterpartyId' in data) || isValidId(data.counterpartyId))
+        && isValidString(data.description, 1, 240)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWithdrawal(data) {
+      return data.keys().hasAll(['creatorId', 'creatorName', 'amountDiamonds', 'amountNgn', 'bankName', 'accountNumber', 'accountName', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['creatorId', 'creatorName', 'amountDiamonds', 'amountNgn', 'bankName', 'accountNumber', 'accountName', 'status', 'adminNote', 'createdAt', 'updatedAt'])
+        && isValidId(data.creatorId)
+        && isValidString(data.creatorName, 1, 64)
+        && data.amountDiamonds is number && data.amountDiamonds >= 1
+        && data.amountNgn is number && data.amountNgn >= 500
+        && isValidString(data.bankName, 2, 100)
+        && isValidString(data.accountNumber, 6, 20)
+        && isValidString(data.accountName, 2, 100)
+        && data.status in ['pending', 'approved', 'rejected', 'paid']
+        && (!('adminNote' in data) || isValidString(data.adminNote, 0, 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReferral(data) {
+      return data.keys().hasAll(['referrerId', 'referredUserId', 'referredName', 'codeUsed', 'rewardCoins', 'status', 'createdAt'])
+        && data.keys().hasOnly(['referrerId', 'referredUserId', 'referredName', 'codeUsed', 'rewardCoins', 'status', 'createdAt'])
+        && isValidId(data.referrerId)
+        && isValidId(data.referredUserId)
+        && data.referrerId != data.referredUserId
+        && isValidString(data.referredName, 1, 64)
+        && isValidString(data.codeUsed, 4, 24)
+        && data.rewardCoins is number && data.rewardCoins >= 0 && data.rewardCoins <= 5000
+        && data.status in ['qualified', 'paid']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'type', 'title', 'body', 'isRead', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'type', 'title', 'body', 'actorId', 'actorName', 'isRead', 'createdAt'])
+        && isValidId(data.userId)
+        && data.type in ['follower', 'message', 'call', 'live', 'gift', 'referral', 'wallet', 'withdrawal']
+        && isValidString(data.title, 1, 120)
+        && isValidString(data.body, 1, 300)
+        && (!('actorId' in data) || isValidId(data.actorId))
+        && (!('actorName' in data) || isValidString(data.actorName, 0, 64))
+        && data.isRead is bool
+        && data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // COLLECTION RULES
+    // =========================================================================
+
+    // 1. Public Profiles (No PII)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn();
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidPublicProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().isVerified == false
+            && incoming().isSuspended == false
+            && incoming().isVip == false
+            && incoming().followersCount == 0
+            && incoming().followingCount == 0
+            && incoming().giftsReceivedCount == 0
+          )
+        );
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidPublicProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().isVerified == existing().isVerified
+            && incoming().isSuspended == existing().isSuspended
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'username', 'displayName', 'avatarUrl', 'coverUrl', 'bio',
+              'gender', 'age', 'country', 'city', 'coarseLat', 'coarseLng',
+              'interests', 'onlineStatus', 'isVip', 'isPromoted', 'callRatePerMin',
+              'followingCount', 'lastSeenAt', 'updatedAt'
+            ])
+          )
+          || (
+            isVerifiedUser()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'giftsReceivedCount', 'updatedAt'])
+          )
+        );
+      allow delete: if isSuperAdmin() && isValidId(userId);
+
+      // 2. Strictly Isolated Private PII & Coin Wallet
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && isOwner(userId)
+          && isValidPrivateInfo(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().coinBalance == 0
+          && incoming().creatorDiamonds == 0
+          && incoming().creatorEarningsNgn == 0
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && isValidPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || (
+              isOwner(userId)
+              && (
+                (
+                  incoming().coinBalance == existing().coinBalance
+                  && incoming().creatorDiamonds == existing().creatorDiamonds
+                  && incoming().creatorEarningsNgn == existing().creatorEarningsNgn
+                  && incoming().diff(existing()).affectedKeys().hasOnly([
+                    'email', 'phone', 'phoneVerified', 'emailVerified',
+                    'referredByCode', 'bankName', 'bankAccountNumber', 'bankAccountName', 'updatedAt'
+                  ])
+                )
+                || (
+                  incoming().coinBalance < existing().coinBalance
+                  && incoming().creatorDiamonds == existing().creatorDiamonds
+                  && incoming().creatorEarningsNgn == existing().creatorEarningsNgn
+                  && incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'lastReceiptSig', 'updatedAt'])
+                )
+                || (
+                  incoming().coinBalance > existing().coinBalance
+                  && incoming().lastReceiptSig is string
+                  && incoming().lastReceiptSig.size() >= 32
+                  && incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'referralEarningsCoins', 'referralCount', 'lastReceiptSig', 'updatedAt'])
+                )
+              )
+            )
+          );
+      }
+    }
+
+    // 3. Creator Earnings Wallets (Separated from PII for atomic gift settlements)
+    match /creator_wallets/{creatorId} {
+      allow get: if isSignedIn() && isValidId(creatorId) && (isOwner(creatorId) || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(creatorId)
+        && isValidCreatorWallet(incoming())
+        && incoming().creatorId == creatorId
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(creatorId)
+        && isValidCreatorWallet(incoming())
+        && incoming().creatorId == existing().creatorId
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && incoming().diamondsBalance > existing().diamondsBalance
+            && incoming().earningsNgn > existing().earningsNgn
+            && ('lastGiftEventId' in incoming())
+            && existsAfter(/databases/$(database)/documents/gift_events/$(incoming().lastGiftEventId))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['diamondsBalance', 'earningsNgn', 'totalGiftsReceived', 'lastGiftEventId', 'updatedAt'])
+          )
+          || (
+            isOwner(creatorId)
+            && incoming().diamondsBalance < existing().diamondsBalance
+            && incoming().earningsNgn < existing().earningsNgn
+            && incoming().diff(existing()).affectedKeys().hasOnly(['diamondsBalance', 'earningsNgn', 'updatedAt'])
+          )
+        );
+    }
+
+    // 4. RBAC Admins
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create, update: if isSuperAdmin() && isValidId(adminUid) && isValidAdminRole(incoming());
+      allow delete: if isSuperAdmin() && isValidId(adminUid);
+    }
+
+    // 5. Platform Settings, Gifts Catalog, Coin Packages
+    match /platform_settings/{configId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isAdmin() && isValidId(configId) && isValidPlatformSettings(incoming()) && incoming().updatedAt == request.time;
+    }
+
+    match /gifts_catalog/{giftId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isAdmin() && isValidId(giftId) && isValidGiftItem(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(giftId);
+    }
+
+    match /coin_packages/{packageId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isAdmin() && isValidId(packageId) && isValidCoinPackage(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(packageId);
+    }
+
+    // 6. Follows, Blocks, Reports
+    match /follows/{followId} {
+      allow get, list: if isSignedIn();
+      allow create: if isVerifiedUser()
+        && isValidId(followId)
+        && isValidFollow(incoming())
+        && incoming().followerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isSignedIn() && isValidId(followId) && (existing().followerId == request.auth.uid || isAdmin());
+    }
+
+    match /blocks/{blockId} {
+      allow get: if isSignedIn() && isValidId(blockId) && (existing().blockerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.blockerId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(blockId)
+        && isValidBlock(incoming())
+        && incoming().blockerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isSignedIn() && isValidId(blockId) && existing().blockerId == request.auth.uid;
+    }
+
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (existing().reporterId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.reporterId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().reporterId == existing().reporterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    // 7. Private Conversations & Messages
+    match /conversations/{convId} {
+      allow get: if isSignedIn() && isValidId(convId) && (request.auth.uid in existing().participantIds || isAdmin());
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.participantIds || isBootstrappedAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(convId)
+        && isValidConversation(incoming())
+        && (request.auth.uid in incoming().participantIds || isAdmin())
+        && incoming().lastMessageAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(convId)
+        && isValidConversation(incoming())
+        && request.auth.uid in existing().participantIds
+        && incoming().participantIds == existing().participantIds
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastMessageType', 'lastMessageAt', 'unreadFor', 'updatedAt']);
+
+      match /messages/{msgId} {
+        function isConvParticipant() {
+          return request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds;
+        }
+        allow get: if isSignedIn() && isValidId(convId) && isValidId(msgId) && (isConvParticipant() || isAdmin());
+        allow list: if isSignedIn() && isValidId(convId) && (isConvParticipant() || isAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(convId)
+          && isValidId(msgId)
+          && isValidChatMessage(incoming())
+          && isConvParticipant()
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(convId)
+          && isValidId(msgId)
+          && isValidChatMessage(incoming())
+          && isConvParticipant()
+          && incoming().senderId == existing().senderId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      }
+    }
+
+    // 8. Live Video Streams & Comments
+    match /live_streams/{streamId} {
+      allow get, list: if isSignedIn();
+      allow create: if isVerifiedUser()
+        && isValidId(streamId)
+        && isValidLiveStream(incoming())
+        && (incoming().hostId == request.auth.uid || isAdmin())
+        && incoming().status == 'live'
+        && incoming().startedAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(streamId)
+        && isValidLiveStream(incoming())
+        && incoming().hostId == existing().hostId
+        && incoming().startedAt == existing().startedAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().status == 'live'
+            && (
+              (
+                isOwner(existing().hostId)
+                && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'status', 'coHostIds', 'invitedGuestIds', 'endedAt', 'updatedAt'])
+              )
+              || (
+                isVerifiedUser()
+                && incoming().diff(existing()).affectedKeys().hasOnly(['viewerCount', 'likeCount', 'giftCoinsTotal', 'coHostIds', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      match /comments/{commentId} {
+        allow get, list: if isSignedIn() && isValidId(streamId);
+        allow create: if isVerifiedUser()
+          && isValidId(streamId)
+          && isValidId(commentId)
+          && isValidRoomComment(incoming())
+          && incoming().userId == request.auth.uid
+          && exists(/databases/$(database)/documents/live_streams/$(streamId))
+          && incoming().createdAt == request.time;
+      }
+    }
+
+    // 9. Audio Chat Rooms & Messages
+    match /audio_rooms/{roomId} {
+      allow get, list: if isSignedIn();
+      allow create: if isVerifiedUser()
+        && isValidId(roomId)
+        && isValidAudioRoom(incoming())
+        && (incoming().hostId == request.auth.uid || isAdmin())
+        && incoming().status == 'live'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(roomId)
+        && isValidAudioRoom(incoming())
+        && incoming().hostId == existing().hostId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().status == 'live'
+            && (
+              (
+                (isOwner(existing().hostId) || request.auth.uid in existing().moderatorIds)
+                && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'topic', 'visibility', 'passcode', 'status', 'moderatorIds', 'speakerIds', 'updatedAt'])
+              )
+              || (
+                isVerifiedUser()
+                && incoming().diff(existing()).affectedKeys().hasOnly(['speakerIds', 'listenerCount', 'giftCoinsTotal', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      match /messages/{msgId} {
+        allow get, list: if isSignedIn() && isValidId(roomId);
+        allow create: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(msgId)
+          && isValidRoomComment(incoming())
+          && incoming().userId == request.auth.uid
+          && exists(/databases/$(database)/documents/audio_rooms/$(roomId))
+          && incoming().createdAt == request.time;
+      }
+    }
+
+    // 10. Video & Voice Calls
+    match /calls/{callId} {
+      allow get: if isSignedIn() && isValidId(callId) && (existing().callerId == request.auth.uid || existing().calleeId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.callerId == request.auth.uid || resource.data.calleeId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(callId)
+        && isValidCallRecord(incoming())
+        && incoming().callerId == request.auth.uid
+        && incoming().status == 'ringing'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(callId)
+        && isValidCallRecord(incoming())
+        && incoming().callerId == existing().callerId
+        && incoming().calleeId == existing().calleeId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().callerId == request.auth.uid || existing().calleeId == request.auth.uid || isAdmin())
+        && existing().status in ['ringing', 'active']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'durationSec', 'coinsCharged', 'updatedAt']);
+    }
+
+    // 11. Gift Events, Wallet Transactions, Withdrawals, Referrals, Notifications
+    match /gift_events/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId) && (existing().senderId == request.auth.uid || existing().recipientId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.senderId == request.auth.uid || resource.data.recipientId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(eventId)
+        && isValidGiftEvent(incoming())
+        && incoming().senderId == request.auth.uid
+        && incoming().createdAt == request.time;
+    }
+
+    match /wallet_transactions/{txId} {
+      allow get: if isSignedIn() && isValidId(txId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(txId)
+        && isValidWalletTransaction(incoming())
+        && (incoming().userId == request.auth.uid || isAdmin())
+        && incoming().createdAt == request.time;
+      allow update, delete: if isAdmin() && isValidId(txId);
+    }
+
+    match /withdrawals/{withdrawalId} {
+      allow get: if isSignedIn() && isValidId(withdrawalId) && (existing().creatorId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.creatorId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(withdrawalId)
+        && isValidWithdrawal(incoming())
+        && incoming().creatorId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(withdrawalId)
+        && isValidWithdrawal(incoming())
+        && incoming().creatorId == existing().creatorId
+        && incoming().amountDiamonds == existing().amountDiamonds
+        && incoming().amountNgn == existing().amountNgn
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    match /referrals/{referralId} {
+      allow get: if isSignedIn() && isValidId(referralId) && (existing().referrerId == request.auth.uid || existing().referredUserId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.referrerId == request.auth.uid || resource.data.referredUserId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(referralId)
+        && isValidReferral(incoming())
+        && incoming().referredUserId == request.auth.uid
+        && incoming().createdAt == request.time;
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isSignedIn() && isValidId(notifId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(notifId)
+        && isValidNotification(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(notifId)
+        && existing().userId == request.auth.uid
+        && isValidNotification(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "VIVID",
+  "description": "Global live social networking, video broadcasts, multi-seat audio rooms, private messaging, video calling, and Nigerian creator monetization.",
+  "requestFramePermissions": ["camera", "microphone", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
