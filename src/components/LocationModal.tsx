@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { MapPin, Navigation, X, Loader2, AlertCircle, ExternalLink, ShieldAlert } from 'lucide-react';
 import {
   GeolocationAccessError,
@@ -30,6 +30,7 @@ export function LocationModal({
   const [error, setError] = useState('');
   const [errorReason, setErrorReason] = useState<string>('');
   const [activated, setActivated] = useState(isActive);
+  const inFlightRef = useRef(false);
 
   const heading =
     reason === 'golive'
@@ -46,6 +47,8 @@ export function LocationModal({
       : 'Allow device GPS location access to discover members closest to you and go live.';
 
   const activateGps = useCallback(async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setBusy(true);
     setError('');
     setErrorReason('');
@@ -55,7 +58,11 @@ export function LocationModal({
       startDeviceGpsWatch((updated) => {
         saveUserCoarseLocation(uid, updated).catch(() => {});
       });
-      await saveUserCoarseLocation(uid, coords);
+      // Bound Firestore ACK wait to 2.5s so slow mobile networks never stall the modal
+      await Promise.race([
+        saveUserCoarseLocation(uid, coords).catch(() => {}),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 2500)),
+      ]);
       setActivated(true);
       onSuccess(coords);
     } catch (err) {
@@ -66,6 +73,7 @@ export function LocationModal({
         setError(err instanceof Error ? err.message : 'Unable to detect device GPS location.');
       }
     } finally {
+      inFlightRef.current = false;
       setBusy(false);
     }
   }, [uid, onSuccess]);
@@ -76,7 +84,7 @@ export function LocationModal({
     let permStatus: PermissionStatus | null = null;
 
     const tryAutoActivateIfGranted = async () => {
-      if (cancelled || busy || activated) return;
+      if (cancelled || inFlightRef.current || activated) return;
       const state = await getGeoPermissionState();
       if (!cancelled && state === 'granted') {
         activateGps();
@@ -106,7 +114,7 @@ export function LocationModal({
       window.removeEventListener('focus', tryAutoActivateIfGranted);
       document.removeEventListener('visibilitychange', tryAutoActivateIfGranted);
     };
-  }, [activateGps, busy, activated]);
+  }, [activateGps, activated]);
 
   const inIframe = isEmbeddedIframe();
 

@@ -715,7 +715,10 @@ function VividAppInner() {
                   startDeviceGpsWatch((updated) => {
                     saveUserCoarseLocation(currentUser.uid, updated).catch(() => {});
                   });
-                  await saveUserCoarseLocation(currentUser.uid, coords).catch(() => {});
+                  await Promise.race([
+                    saveUserCoarseLocation(currentUser.uid, coords).catch(() => {}),
+                    new Promise<void>((resolve) => window.setTimeout(resolve, 2500)),
+                  ]);
                 } catch {
                   setLocationModalReason('nearby');
                 } finally {

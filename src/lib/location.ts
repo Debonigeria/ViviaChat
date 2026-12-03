@@ -28,9 +28,40 @@ function roundCoarse(val: number): number {
   return Math.round(val * 100) / 100;
 }
 
-function getPosition(options: PositionOptions): Promise<GeolocationPosition> {
+function getPositionWithHardTimeout(
+  options: PositionOptions,
+  hardTimeoutMs: number
+): Promise<GeolocationPosition> {
   return new Promise((resolve, reject) => {
-    navigator.geolocation.getCurrentPosition(resolve, reject, options);
+    let settled = false;
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject({ code: 3, message: 'Device GPS timed out.' });
+    }, hardTimeoutMs);
+
+    try {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          resolve(pos);
+        },
+        (err) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          reject(err);
+        },
+        options
+      );
+    } catch (err) {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      reject(err);
+    }
   });
 }
 
@@ -83,42 +114,49 @@ export async function requestBrowserGeolocation(): Promise<GeoResult> {
   }
 
   try {
-    // Call synchronously on user gesture with high accuracy + maximumAge: 0 to engage device GPS hardware
-    const pos = await getPosition({
-      enableHighAccuracy: true,
-      timeout: 15000,
-      maximumAge: 0,
-    });
+    // Call synchronously on user gesture with a strict hard timeout so it never hangs indefinitely
+    const pos = await getPositionWithHardTimeout(
+      {
+        enableHighAccuracy: true,
+        timeout: 5500,
+        maximumAge: 0,
+      },
+      6000
+    );
     return {
       coarseLat: roundCoarse(pos.coords.latitude),
       coarseLng: roundCoarse(pos.coords.longitude),
     };
   } catch (err) {
-    const geoErr = err as GeolocationPositionError | undefined;
+    const geoErr = err as { code?: number } | undefined;
     if (geoErr && (geoErr.code === 2 || geoErr.code === 3)) {
       try {
-        const fallbackPos = await getPosition({
-          enableHighAccuracy: false,
-          timeout: 10000,
-          maximumAge: 60000,
-        });
+        // Quick fallback to standard Fused/Wi-Fi device location if GPS hardware lock takes too long indoors
+        const fallbackPos = await getPositionWithHardTimeout(
+          {
+            enableHighAccuracy: false,
+            timeout: 4500,
+            maximumAge: 60000,
+          },
+          5000
+        );
         return {
           coarseLat: roundCoarse(fallbackPos.coords.latitude),
           coarseLng: roundCoarse(fallbackPos.coords.longitude),
         };
       } catch (retryErr) {
-        const retryGeoErr = retryErr as GeolocationPositionError | undefined;
+        const retryGeoErr = retryErr as { code?: number } | undefined;
         if (retryGeoErr?.code === 1) {
           throw await buildDeniedError();
         }
         if (retryGeoErr?.code === 2) {
           throw new GeolocationAccessError(
-            'Device GPS signal is unavailable. Turn on your phone Location/GPS switch and try again.',
+            'Your phone could not detect a GPS location. Swipe down Quick Settings and turn ON your phone Location/GPS toggle, then tap Allow Device GPS Location.',
             'unavailable'
           );
         }
         throw new GeolocationAccessError(
-          'Device GPS request timed out. Ensure phone Location/GPS is turned on and try again.',
+          'Device GPS timed out. Make sure your phone Location/GPS switch is turned ON in Quick Settings (and allowed for Opera in Android Settings), then try again.',
           'timeout'
         );
       }
@@ -155,7 +193,7 @@ export function startDeviceGpsWatch(onCoords: (coords: GeoResult) => void): void
     },
     {
       enableHighAccuracy: true,
-      maximumAge: 0,
+      maximumAge: 10000,
       timeout: 20000,
     }
   );

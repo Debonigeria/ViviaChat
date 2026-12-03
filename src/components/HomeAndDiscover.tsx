@@ -201,7 +201,10 @@ export function HomeAndDiscover({
         saveUserCoarseLocation(currentUser.uid, updated).catch(() => {});
       });
       onLocationEnabled?.(coords);
-      await saveUserCoarseLocation(currentUser.uid, coords).catch(() => {});
+      await Promise.race([
+        saveUserCoarseLocation(currentUser.uid, coords).catch(() => {}),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 2500)),
+      ]);
     } catch {
       setGeoStatus('');
       onRequireLocation(reason);
