@@ -24,7 +24,9 @@ import {
   Moon,
   Coins,
   Loader2,
+  MapPin,
 } from 'lucide-react';
+import { requestBrowserGeolocation, saveUserCoarseLocation } from './lib/location';
 import { auth, db, BOOTSTRAPPED_ADMIN_EMAIL, handleFirestoreError, OperationType } from './lib/firebase';
 import { realtime } from './lib/realtime';
 import {
@@ -76,6 +78,7 @@ function VividAppInner() {
   const [needsAdminVerification, setNeedsAdminVerification] = useState(false);
   const [adminVerifyNotice, setAdminVerifyNotice] = useState('');
   const [locationModalReason, setLocationModalReason] = useState<'discover' | 'golive' | 'nearby' | null>(null);
+  const [headerGeoBusy, setHeaderGeoBusy] = useState(false);
 
   // Theme state synced with html.dark
   const [isDark, setIsDark] = useState(() => {
@@ -679,6 +682,57 @@ function VividAppInner() {
               </button>
             )}
             <button
+              type="button"
+              disabled={headerGeoBusy}
+              onClick={async () => {
+                const hasLoc = currentUser.coarseLat !== undefined && currentUser.coarseLng !== undefined;
+                if (hasLoc) {
+                  setLocationModalReason('nearby');
+                  return;
+                }
+                setHeaderGeoBusy(true);
+                try {
+                  const coords = await requestBrowserGeolocation();
+                  setCurrentUser((prev) =>
+                    prev ? { ...prev, coarseLat: coords.coarseLat, coarseLng: coords.coarseLng } : prev
+                  );
+                  await saveUserCoarseLocation(currentUser.uid, coords).catch(() => {});
+                } catch {
+                  setLocationModalReason('nearby');
+                } finally {
+                  setHeaderGeoBusy(false);
+                }
+              }}
+              aria-label={
+                currentUser.coarseLat !== undefined && currentUser.coarseLng !== undefined
+                  ? 'Device GPS Location Active'
+                  : 'Enable Device GPS Location'
+              }
+              title={
+                currentUser.coarseLat !== undefined && currentUser.coarseLng !== undefined
+                  ? 'Device GPS Location Active'
+                  : 'Enable Device GPS Location'
+              }
+              className={`relative flex min-h-[36px] min-w-[36px] sm:min-h-[38px] sm:min-w-[38px] items-center justify-center rounded-xl border transition-colors ${
+                currentUser.coarseLat !== undefined && currentUser.coarseLng !== undefined
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-400'
+                  : 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-400'
+              }`}
+            >
+              {headerGeoBusy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <MapPin className="h-4 w-4" />
+              )}
+              <span
+                className={`absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full ${
+                  currentUser.coarseLat !== undefined && currentUser.coarseLng !== undefined
+                    ? 'bg-emerald-500'
+                    : 'bg-rose-500'
+                }`}
+              />
+            </button>
+            <button
               onClick={() => setSubView('wallet')}
               className="flex min-h-[36px] sm:min-h-[38px] items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 sm:px-3 font-mono-num text-xs font-semibold hover:border-amber-400 dark:border-slate-800 dark:bg-slate-900"
             >
@@ -1002,8 +1056,14 @@ function VividAppInner() {
           uid={currentUser.uid}
           currentCity={currentUser.city}
           currentCountry={currentUser.country}
+          isActive={currentUser.coarseLat !== undefined && currentUser.coarseLng !== undefined}
           reason={locationModalReason}
-          onSuccess={() => setLocationModalReason(null)}
+          onSuccess={(coords) => {
+            setCurrentUser((prev) =>
+              prev ? { ...prev, coarseLat: coords.coarseLat, coarseLng: coords.coarseLng } : prev
+            );
+            setLocationModalReason(null);
+          }}
           onClose={() => setLocationModalReason(null)}
         />
       )}

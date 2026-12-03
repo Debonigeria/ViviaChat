@@ -623,40 +623,6 @@ async function startServer() {
   });
 
   // =========================================================================
-  // 3B. COARSE IP LOCATION FALLBACK (when iframe/browser GPS is blocked)
-  // =========================================================================
-  app.get('/api/location/approximate', requireAuth, async (req, res) => {
-    try {
-      const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-      const targetIp = forwarded && !forwarded.startsWith('127.') && forwarded !== '::1' ? forwarded : '';
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3500);
-      const url = targetIp ? `https://ipwho.is/${encodeURIComponent(targetIp)}` : 'https://ipwho.is/';
-      const resp = await fetch(url, { signal: controller.signal });
-      clearTimeout(timer);
-      const data = (await resp.json()) as {
-        success?: boolean;
-        city?: string;
-        country?: string;
-        latitude?: number;
-        longitude?: number;
-      };
-      if (resp.ok && data.success && typeof data.latitude === 'number' && typeof data.longitude === 'number') {
-        return res.json({
-          city: data.city || 'Lagos',
-          country: data.country || 'Nigeria',
-          coarseLat: Math.round(data.latitude * 100) / 100,
-          coarseLng: Math.round(data.longitude * 100) / 100,
-          source: 'ip',
-        });
-      }
-      return res.status(502).json({ error: 'Approximate IP lookup unavailable.' });
-    } catch {
-      return res.status(502).json({ error: 'Approximate IP lookup timed out.' });
-    }
-  });
-
-  // =========================================================================
   // 4. VITE MIDDLEWARE (DEV) OR STATIC SERVE (PROD)
   // =========================================================================
   if (!IS_PROD) {

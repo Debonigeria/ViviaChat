@@ -1,51 +1,41 @@
 import React, { useState } from 'react';
-import { MapPin, Navigation, Globe, X, Loader2, Check, AlertCircle } from 'lucide-react';
-import { apiRequest } from '../lib/api';
-import {
-  MAJOR_CITIES,
-  requestBrowserGeolocation,
-  saveUserCoarseLocation,
-} from '../lib/location';
+import { MapPin, Navigation, X, Loader2, AlertCircle } from 'lucide-react';
+import { requestBrowserGeolocation, saveUserCoarseLocation } from '../lib/location';
 
 interface LocationModalProps {
   uid: string;
   currentCity?: string;
   currentCountry?: string;
+  isActive?: boolean;
   reason?: 'discover' | 'golive' | 'nearby';
-  onSuccess: (coords: { coarseLat: number; coarseLng: number; city?: string; country?: string }) => void;
+  onSuccess: (coords: { coarseLat: number; coarseLng: number }) => void;
   onClose: () => void;
 }
 
 export function LocationModal({
   uid,
-  currentCity,
-  currentCountry,
+  isActive = false,
   reason = 'nearby',
   onSuccess,
   onClose,
 }: LocationModalProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [selectedCityIdx, setSelectedCityIdx] = useState(() => {
-    const idx = MAJOR_CITIES.findIndex(
-      (c) => c.city.toLowerCase() === (currentCity || '').toLowerCase()
-    );
-    return idx >= 0 ? idx : 0;
-  });
+  const [activated, setActivated] = useState(isActive);
 
   const heading =
     reason === 'golive'
       ? 'Enable Location to Go Live'
       : reason === 'discover'
       ? 'Enable Location to Discover People'
-      : 'Enable Location & Nearby Discovery';
+      : 'Enable Device GPS Location';
 
   const subtitle =
     reason === 'golive'
-      ? 'Location must be enabled before starting a live video broadcast or audio room.'
+      ? 'Device GPS location must be enabled before starting a live video broadcast or audio room.'
       : reason === 'discover'
-      ? 'Location must be enabled to find people nearby and browse the live directory.'
-      : 'Allow location access to discover members closest to your region and go live.';
+      ? 'Device GPS location must be enabled to find people nearby and browse the live directory.'
+      : 'Allow device GPS location access to discover members closest to you and go live.';
 
   async function handleGpsEnable() {
     setBusy(true);
@@ -53,49 +43,10 @@ export function LocationModal({
     try {
       const coords = await requestBrowserGeolocation();
       await saveUserCoarseLocation(uid, coords);
+      setActivated(true);
       onSuccess(coords);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to detect GPS location.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleApproxDetect() {
-    setBusy(true);
-    setError('');
-    try {
-      const res = await apiRequest<{
-        city: string;
-        country: string;
-        coarseLat: number;
-        coarseLng: number;
-      }>('/api/location/approximate');
-      await saveUserCoarseLocation(uid, res);
-      onSuccess(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Automatic region lookup failed. Pick your city below.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleSaveCity() {
-    const preset = MAJOR_CITIES[selectedCityIdx];
-    if (!preset) return;
-    setBusy(true);
-    setError('');
-    try {
-      const payload = {
-        coarseLat: preset.lat,
-        coarseLng: preset.lng,
-        city: preset.city,
-        country: preset.country,
-      };
-      await saveUserCoarseLocation(uid, payload);
-      onSuccess(payload);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save city location.');
+      setError(err instanceof Error ? err.message : 'Unable to detect device GPS location.');
     } finally {
       setBusy(false);
     }
@@ -106,13 +57,21 @@ export function LocationModal({
       <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
+            <div
+              className={`flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${
+                activated
+                  ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400'
+                  : 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400'
+              }`}
+            >
               <MapPin className="h-5 w-5" />
             </div>
             <div>
               <h3 className="font-display text-base font-bold">{heading}</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Only coarse ~1 km area is stored for privacy.
+                {activated
+                  ? 'Device GPS location is active (~1 km coarse privacy).'
+                  : 'Only coarse ~1 km GPS area is stored for privacy.'}
               </p>
             </div>
           </div>
@@ -135,54 +94,24 @@ export function LocationModal({
           </div>
         )}
 
-        <div className="mt-4 space-y-2.5">
+        <div className="mt-5">
           <button
             type="button"
             disabled={busy}
             onClick={handleGpsEnable}
-            className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60 transition-colors"
+            className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold text-white disabled:opacity-60 transition-colors ${
+              activated ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'
+            }`}
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Navigation className="h-4 w-4" />}
-            <span>Allow Device GPS Location</span>
+            <span>
+              {busy
+                ? 'Reading Device GPS...'
+                : activated
+                ? 'Refresh Device GPS Location'
+                : 'Allow Device GPS Location'}
+            </span>
           </button>
-
-          <button
-            type="button"
-            disabled={busy}
-            onClick={handleApproxDetect}
-            className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
-          >
-            <Globe className="h-4 w-4 text-sky-500" />
-            <span>Auto-Detect Region (if GPS is blocked)</span>
-          </button>
-        </div>
-
-        <div className="mt-4 border-t border-slate-200 pt-4 dark:border-slate-800">
-          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-            Or confirm your city ({currentCity ? `current: ${currentCity}, ${currentCountry || ''}` : 'select city'})
-          </label>
-          <div className="mt-2 flex gap-2">
-            <select
-              value={selectedCityIdx}
-              onChange={(e) => setSelectedCityIdx(Number(e.target.value))}
-              className="h-10 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs dark:border-slate-800 dark:bg-slate-950"
-            >
-              {MAJOR_CITIES.map((c, idx) => (
-                <option key={`${c.city}_${c.country}`} value={idx}>
-                  {c.city}, {c.country}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleSaveCity}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-700"
-            >
-              <Check className="h-3.5 w-3.5" />
-              <span>Confirm</span>
-            </button>
-          </div>
         </div>
       </div>
     </div>

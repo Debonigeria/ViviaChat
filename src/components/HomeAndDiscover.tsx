@@ -231,11 +231,17 @@ export function HomeAndDiscover({
             {geoBusy ? (
               <Loader2 className="h-4 w-4 animate-spin text-rose-500" />
             ) : (
-              <Navigation className="h-4 w-4 text-rose-500" />
+              <Navigation
+                className={`h-4 w-4 ${
+                  geoCoords
+                    ? 'fill-emerald-500/20 text-emerald-600 dark:text-emerald-400'
+                    : 'text-rose-500'
+                }`}
+              />
             )}
             <span>
               {geoBusy
-                ? 'Locating...'
+                ? 'Activating GPS...'
                 : geoCoords
                 ? `Location Active${currentUser.city ? ` (${currentUser.city})` : ''}`
                 : 'Enable Location'}
